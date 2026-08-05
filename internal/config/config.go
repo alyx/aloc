@@ -18,6 +18,9 @@ import (
 // from an explicit false/zero so CLI flags and file values merge cleanly.
 type Config struct {
 	Format         *string  `yaml:"format"`
+	Separator      *string  `yaml:"separator"`
+	Compact        *bool    `yaml:"compact"`
+	CompactDigits  *int     `yaml:"compact_digits"`
 	SmartExclude   *bool    `yaml:"smart_exclude"`
 	Gitignore      *bool    `yaml:"gitignore"`
 	Hidden         *bool    `yaml:"hidden"`

@@ -44,6 +44,9 @@ aloc [flags] [path ...]        # default path: .
 |---|---|
 | `-f, --format <name>` | `table` (default), `json`, or `yaml` |
 | `-o, --output <file>` | write to a file instead of stdout |
+| `--separator <string>` | group table-output digits (for example, `--separator ' '`) |
+| `--compact` | abbreviate large table-output numbers, such as `30.1M` |
+| `--compact-digits <n>` | abbreviate numbers with at least this many digits (default: 5) |
 | `-e, --exclude <pat>` | exclude paths (repeatable, see below) |
 | `-i, --include <pat>` | count only matching paths (repeatable) |
 | `--ext go,py` | count only these extensions |
@@ -196,14 +199,43 @@ crosses languages, and empty files collapse to one. The surviving copy is
 always the lexicographically first path, keeping output deterministic;
 `-vv` traces each casualty as `skip b.go (duplicate of a.go)`.
 
+## Number presentation
+
+Table output can group exact numbers with any separator or abbreviate larger
+numbers with up to one decimal place:
+
+```sh
+aloc --separator ' '                 # 30123394 -> 30 123 394
+aloc --compact                       # 30123394 -> 30.1M
+aloc --compact --compact-digits 6    # abbreviate numbers with 6+ digits
+```
+
+`--compact-digits` accepts 4 through 19 and defaults to 5, so four-digit
+numbers remain exact. When `--separator` and `--compact` are combined, exact
+numbers below the compact threshold are still grouped. These presentation
+options only affect tables; JSON and YAML continue to emit numeric values.
+
+The same settings are available as environment variables. CLI flags override
+environment variables, which override the config file:
+
+| Environment variable | Values |
+|---|---|
+| `ALOC_SEPARATOR` | any grouping string; empty disables grouping |
+| `ALOC_COMPACT` | a boolean such as `true`, `false`, `1`, or `0` |
+| `ALOC_COMPACT_DIGITS` | minimum digit count, from 4 through 19 |
+
 ## Config file
 
 Searched in order: `--config <file>`, `./.aloc.yml`, `./.aloc.yaml`,
 `$XDG_CONFIG_HOME/aloc/config.yml` (falling back to
-`~/.config/aloc/config.yml`). First found wins; CLI flags override.
+`~/.config/aloc/config.yml`). First found wins; CLI flags override environment
+variables, which override this file.
 
 ```yaml
 format: table
+separator: ""            # e.g. " " or ","; empty disables grouping
+compact: false           # e.g. 30123394 -> 30.1M
+compact_digits: 5        # abbreviate values with this many digits or more
 smart_exclude: true
 gitignore: true
 tracked: false

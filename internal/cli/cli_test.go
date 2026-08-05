@@ -133,6 +133,95 @@ func TestEndToEndConfig(t *testing.T) {
 	}
 }
 
+func TestTablePresentationOptions(t *testing.T) {
+	root := t.TempDir()
+	writeTree(t, root, map[string]string{
+		"main.go": strings.Repeat("x\n", 12_345),
+	})
+
+	t.Setenv("ALOC_SEPARATOR", "")
+	t.Setenv("ALOC_COMPACT", "false")
+	t.Setenv("ALOC_COMPACT_DIGITS", "5")
+
+	if code, out, errOut := runCLI(t, root, "--no-config", "."); code != 0 || !strings.Contains(out, "12345") {
+		t.Fatalf("default table: code %d, stderr %q, output:\n%s", code, errOut, out)
+	}
+	if code, out, errOut := runCLI(t, root, "--no-config", "--separator", " ", "."); code != 0 || !strings.Contains(out, "12 345") {
+		t.Fatalf("separated table: code %d, stderr %q, output:\n%s", code, errOut, out)
+	}
+	if code, out, errOut := runCLI(t, root, "--no-config", "--compact", "."); code != 0 || !strings.Contains(out, "12.3K") {
+		t.Fatalf("compact table: code %d, stderr %q, output:\n%s", code, errOut, out)
+	}
+	if code, out, errOut := runCLI(t, root, "--no-config", "--compact", "--compact-digits", "6", "--separator", ",", "."); code != 0 || !strings.Contains(out, "12,345") {
+		t.Fatalf("custom threshold: code %d, stderr %q, output:\n%s", code, errOut, out)
+	}
+
+	code, out, errOut := runCLI(t, root, "--no-config", "--compact", "--separator", ",", "-f", "json", ".")
+	if code != 0 {
+		t.Fatalf("json with presentation flags: exit %d: %s", code, errOut)
+	}
+	if r := decode(t, out); r.Totals.Code != 12_345 {
+		t.Errorf("structured output should retain numeric values, totals = %+v", r.Totals)
+	}
+}
+
+func TestTablePresentationPrecedence(t *testing.T) {
+	root := t.TempDir()
+	writeTree(t, root, map[string]string{
+		".aloc.yml": `separator: "_"
+compact: true
+compact_digits: 6
+`,
+		"main.go": strings.Repeat("x\n", 12_345),
+	})
+
+	if code, out, errOut := runCLI(t, root, "."); code != 0 || !strings.Contains(out, "12_345") {
+		t.Fatalf("config presentation: code %d, stderr %q, output:\n%s", code, errOut, out)
+	}
+
+	t.Setenv("ALOC_SEPARATOR", "")
+	t.Setenv("ALOC_COMPACT", "false")
+	t.Setenv("ALOC_COMPACT_DIGITS", "5")
+	if code, out, errOut := runCLI(t, root, "."); code != 0 || !strings.Contains(out, "12345") {
+		t.Fatalf("empty environment separator should disable config grouping: code %d, stderr %q, output:\n%s", code, errOut, out)
+	}
+
+	t.Setenv("ALOC_SEPARATOR", " ")
+	t.Setenv("ALOC_COMPACT", "true")
+	t.Setenv("ALOC_COMPACT_DIGITS", "5")
+	if code, out, errOut := runCLI(t, root, "."); code != 0 || !strings.Contains(out, "12.3K") {
+		t.Fatalf("environment should override config: code %d, stderr %q, output:\n%s", code, errOut, out)
+	}
+
+	if code, out, errOut := runCLI(t, root, "--compact=false", "--separator", ",", "."); code != 0 || !strings.Contains(out, "12,345") {
+		t.Fatalf("flags should override environment: code %d, stderr %q, output:\n%s", code, errOut, out)
+	}
+}
+
+func TestTablePresentationEnvironmentErrors(t *testing.T) {
+	root := t.TempDir()
+	writeTree(t, root, map[string]string{"main.go": "package main\n"})
+
+	t.Run("compact", func(t *testing.T) {
+		t.Setenv("ALOC_COMPACT", "sometimes")
+		if code, _, errOut := runCLI(t, root, "--no-config", "."); code != 1 || !strings.Contains(errOut, "ALOC_COMPACT must be a boolean") {
+			t.Errorf("invalid ALOC_COMPACT: code %d, stderr %q", code, errOut)
+		}
+	})
+	t.Run("digits", func(t *testing.T) {
+		t.Setenv("ALOC_COMPACT_DIGITS", "many")
+		if code, _, errOut := runCLI(t, root, "--no-config", "."); code != 1 || !strings.Contains(errOut, "ALOC_COMPACT_DIGITS must be an integer") {
+			t.Errorf("invalid ALOC_COMPACT_DIGITS: code %d, stderr %q", code, errOut)
+		}
+	})
+	t.Run("range", func(t *testing.T) {
+		t.Setenv("ALOC_COMPACT_DIGITS", "3")
+		if code, _, errOut := runCLI(t, root, "--no-config", "."); code != 1 || !strings.Contains(errOut, "between 4 and 19") {
+			t.Errorf("out-of-range ALOC_COMPACT_DIGITS: code %d, stderr %q", code, errOut)
+		}
+	})
+}
+
 func TestEndToEndConfigCustomLanguageAndDetector(t *testing.T) {
 	root := t.TempDir()
 	writeTree(t, root, map[string]string{

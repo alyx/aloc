@@ -5,6 +5,13 @@ Versioning.
 
 ## [Unreleased]
 
+### Added
+
+- Added configurable digit grouping and compact table numbers through
+  `--separator`, `--compact`, and `--compact-digits`, with matching config
+  fields and `ALOC_SEPARATOR`, `ALOC_COMPACT`, and `ALOC_COMPACT_DIGITS`
+  environment variables.
+
 ## [1.2.0] - 2026-07-12
 
 ### Added

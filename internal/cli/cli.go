@@ -10,6 +10,7 @@ import (
 	"runtime"
 	"runtime/debug"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/alyx/aloc/internal/config"
@@ -52,30 +53,33 @@ func Main(args []string, stdout, stderr io.Writer) int {
 	fs.SetOutput(stderr)
 
 	var (
-		format    = fs.String("format", "", "output format: table, json, yaml")
-		outFile   = fs.String("output", "", "write output to `file` instead of stdout")
-		excludes  multiFlag
-		includes  multiFlag
-		exts      = fs.String("ext", "", "count only these comma-separated extensions")
-		langs     = fs.String("lang", "", "count only these comma-separated languages")
-		byFile    = fs.Bool("by-file", false, "include per-file counts")
-		noSmart   = fs.Bool("no-smart", false, "disable smart ecosystem exclusion")
-		noDetect  = fs.String("no-detect", "", "disable comma-separated detectors")
-		noGitign  = fs.Bool("no-gitignore", false, "do not respect .gitignore files")
-		hidden    = fs.Bool("hidden", false, "count hidden files and directories")
-		tracked   = fs.Bool("tracked", false, "count only files tracked by git in each path's repository")
-		gitObjs   = fs.Bool("git", false, "count git-tracked files, reading clean content from the object store")
-		dedup     = fs.Bool("dedup", false, "count only one copy of files with identical content")
-		follow    = fs.Bool("follow-symlinks", false, "follow symbolic links")
-		jobs      = fs.Int("jobs", 0, "number of parallel workers (0 = CPUs)")
-		cfgPath   = fs.String("config", "", "config `file` (default: .aloc.yml, then ~/.config/aloc/config.yml)")
-		noConfig  = fs.Bool("no-config", false, "do not load any config file")
-		listLangs = fs.Bool("list-languages", false, "list known languages and exit")
-		listDet   = fs.Bool("list-detectors", false, "list smart-exclusion detectors and exit")
-		verbose   = fs.Bool("verbose", false, "print warnings and applied smart exclusions to stderr")
-		trace     = fs.Bool("vv", false, "explain every skip decision — gitignore, patterns, hidden, filters (implies -v)")
-		traceAll  = fs.Bool("vvv", false, "also list every counted file and its detected language (implies -vv)")
-		version   = fs.Bool("version", false, "print version and exit")
+		format        = fs.String("format", "", "output format: table, json, yaml")
+		outFile       = fs.String("output", "", "write output to `file` instead of stdout")
+		separator     = fs.String("separator", "", "group table-output digits with `string` (for example: ',' or ' ')")
+		compact       = fs.Bool("compact", false, "abbreviate large table-output numbers (for example: 30.1M)")
+		compactDigits = fs.Int("compact-digits", 0, "minimum digit count to abbreviate (default: 5)")
+		excludes      multiFlag
+		includes      multiFlag
+		exts          = fs.String("ext", "", "count only these comma-separated extensions")
+		langs         = fs.String("lang", "", "count only these comma-separated languages")
+		byFile        = fs.Bool("by-file", false, "include per-file counts")
+		noSmart       = fs.Bool("no-smart", false, "disable smart ecosystem exclusion")
+		noDetect      = fs.String("no-detect", "", "disable comma-separated detectors")
+		noGitign      = fs.Bool("no-gitignore", false, "do not respect .gitignore files")
+		hidden        = fs.Bool("hidden", false, "count hidden files and directories")
+		tracked       = fs.Bool("tracked", false, "count only files tracked by git in each path's repository")
+		gitObjs       = fs.Bool("git", false, "count git-tracked files, reading clean content from the object store")
+		dedup         = fs.Bool("dedup", false, "count only one copy of files with identical content")
+		follow        = fs.Bool("follow-symlinks", false, "follow symbolic links")
+		jobs          = fs.Int("jobs", 0, "number of parallel workers (0 = CPUs)")
+		cfgPath       = fs.String("config", "", "config `file` (default: .aloc.yml, then ~/.config/aloc/config.yml)")
+		noConfig      = fs.Bool("no-config", false, "do not load any config file")
+		listLangs     = fs.Bool("list-languages", false, "list known languages and exit")
+		listDet       = fs.Bool("list-detectors", false, "list smart-exclusion detectors and exit")
+		verbose       = fs.Bool("verbose", false, "print warnings and applied smart exclusions to stderr")
+		trace         = fs.Bool("vv", false, "explain every skip decision — gitignore, patterns, hidden, filters (implies -v)")
+		traceAll      = fs.Bool("vvv", false, "also list every counted file and its detected language (implies -vv)")
+		version       = fs.Bool("version", false, "print version and exit")
 	)
 	fs.Var(&excludes, "exclude", "exclude `pattern` (repeatable)")
 	fs.Var(&includes, "include", "count only paths matching `pattern` (repeatable)")
@@ -134,6 +138,18 @@ func Main(args []string, stdout, stderr io.Writer) int {
 	formatName := pickStr(set["format"] || set["f"], *format, cfg.Format)
 	if formatName == "" {
 		formatName = "table"
+	}
+	useSeparator := pickEnvString(set["separator"], *separator, "ALOC_SEPARATOR", cfg.Separator, "")
+	useCompact, err := pickEnvBool(set["compact"], *compact, "ALOC_COMPACT", cfg.Compact, false)
+	if err != nil {
+		return fail(err)
+	}
+	useCompactDigits, err := pickEnvInt(set["compact-digits"], *compactDigits, "ALOC_COMPACT_DIGITS", cfg.CompactDigits, 5)
+	if err != nil {
+		return fail(err)
+	}
+	if useCompactDigits < 4 || useCompactDigits > 19 {
+		return fail(fmt.Errorf("compact digits must be between 4 and 19 (got %d)", useCompactDigits))
 	}
 	useByFile := pickBool(set["by-file"], *byFile, cfg.ByFile)
 	useHidden := pickBool(set["hidden"], *hidden, cfg.Hidden)
@@ -214,7 +230,11 @@ func Main(args []string, stdout, stderr io.Writer) int {
 	}
 
 	// Validate the format before walking so a typo fails fast.
-	formatter, err := output.Get(formatName)
+	formatter, err := output.GetWithOptions(formatName, output.Options{
+		Separator:     useSeparator,
+		Compact:       useCompact,
+		CompactDigits: useCompactDigits,
+	})
 	if err != nil {
 		return fail(err)
 	}
@@ -314,4 +334,51 @@ func splitList(s string) []string {
 		}
 	}
 	return out
+}
+
+func pickEnvString(flagSet bool, flagVal, envName string, cfgVal *string, defaultVal string) string {
+	if flagSet {
+		return flagVal
+	}
+	if envVal, ok := os.LookupEnv(envName); ok {
+		return envVal
+	}
+	if cfgVal != nil {
+		return *cfgVal
+	}
+	return defaultVal
+}
+
+func pickEnvBool(flagSet, flagVal bool, envName string, cfgVal *bool, defaultVal bool) (bool, error) {
+	if flagSet {
+		return flagVal, nil
+	}
+	if envVal, ok := os.LookupEnv(envName); ok {
+		value, err := strconv.ParseBool(envVal)
+		if err != nil {
+			return false, fmt.Errorf("%s must be a boolean: %w", envName, err)
+		}
+		return value, nil
+	}
+	if cfgVal != nil {
+		return *cfgVal, nil
+	}
+	return defaultVal, nil
+}
+
+func pickEnvInt(flagSet bool, flagVal int, envName string, cfgVal *int, defaultVal int) (int, error) {
+	if flagSet {
+		return flagVal, nil
+	}
+	if envVal, ok := os.LookupEnv(envName); ok {
+		value, err := strconv.Atoi(envVal)
+		if err != nil {
+			return 0, fmt.Errorf("%s must be an integer: %w", envName, err)
+		}
+		return value, nil
+	}
+	if cfgVal != nil {
+		return *cfgVal, nil
+	}
+	return defaultVal, nil
 }
