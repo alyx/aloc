@@ -148,6 +148,57 @@ func TestTable(t *testing.T) {
 	}
 }
 
+func TestNumberFormatting(t *testing.T) {
+	tests := []struct {
+		name string
+		opts Options
+		in   int
+		want string
+	}{
+		{"disabled", Options{}, 30_123_394, "30123394"},
+		{"space separator", Options{Separator: " "}, 30_123_394, "30 123 394"},
+		{"comma separator", Options{Separator: ","}, 30_123_394, "30,123,394"},
+		{"unicode separator", Options{Separator: "\u2009"}, 30_123_394, "30\u2009123\u2009394"},
+		{"compact default threshold", Options{Compact: true}, 30_123_394, "30.1M"},
+		{"compact exact below threshold", Options{Separator: " ", Compact: true}, 9_999, "9 999"},
+		{"compact custom threshold", Options{Compact: true, CompactDigits: 4}, 9_999, "10K"},
+		{"compact custom threshold below", Options{Separator: ",", Compact: true, CompactDigits: 6}, 99_999, "99,999"},
+		{"compact promotes rounded unit", Options{Compact: true, CompactDigits: 4}, 999_999, "1M"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := numberFormatter(tt.opts)(tt.in); got != tt.want {
+				t.Errorf("format(%d) = %q, want %q", tt.in, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestTableFormattingOptions(t *testing.T) {
+	r := &report.Report{
+		Languages: []report.LanguageStats{{
+			Name:   "Go",
+			Stats:  counter.Stats{Files: 12_345, Blank: 9_999, Comment: 30_123_394, Code: 999_999},
+			Detail: []report.FileStats{{Path: "main.go", Blank: 12_345, Comment: 30_123_394, Code: 999_999}},
+		}},
+		Totals: counter.Stats{Files: 12_345, Blank: 9_999, Comment: 30_123_394, Code: 999_999},
+	}
+	f, err := GetWithOptions("table", Options{Separator: " ", Compact: true, CompactDigits: 5})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	if err := f(&buf, r); err != nil {
+		t.Fatal(err)
+	}
+	out := buf.String()
+	for _, want := range []string{"12.3K", "9 999", "30.1M", "1M"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("formatted table missing %q:\n%s", want, out)
+		}
+	}
+}
+
 func TestUnknownFormat(t *testing.T) {
 	if _, err := Get("csv"); err == nil || !strings.Contains(err.Error(), "available:") {
 		t.Errorf("want unknown-format error listing formats, got %v", err)

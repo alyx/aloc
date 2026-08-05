@@ -14,6 +14,15 @@ import (
 // Formatter renders a report to w.
 type Formatter func(w io.Writer, r *report.Report) error
 
+// Options controls presentation details for human-readable output. Structured
+// formats intentionally ignore these options and keep their numeric fields as
+// numbers.
+type Options struct {
+	Separator     string
+	Compact       bool
+	CompactDigits int
+}
+
 var formatters = map[string]Formatter{
 	"table": writeTable,
 	"json":  writeJSON,
@@ -31,4 +40,19 @@ func Get(name string) (Formatter, error) {
 	}
 	slices.Sort(names)
 	return nil, fmt.Errorf("unknown format %q (available: %s)", name, strings.Join(names, ", "))
+}
+
+// GetWithOptions returns a formatter configured with presentation options.
+// Options only affect the table formatter; JSON and YAML remain machine-readable.
+func GetWithOptions(name string, opts Options) (Formatter, error) {
+	f, err := Get(name)
+	if err != nil {
+		return nil, err
+	}
+	if name != "table" {
+		return f, nil
+	}
+	return func(w io.Writer, r *report.Report) error {
+		return writeTableWithOptions(w, r, opts)
+	}, nil
 }
