@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -93,6 +94,69 @@ func TestEndToEndNoSmart(t *testing.T) {
 	}
 	if r := decode(t, out); r.Totals.Files != 4 {
 		t.Errorf("totals = %+v, want 4 files with smart exclusion off", r.Totals)
+	}
+}
+
+func TestCost(t *testing.T) {
+	root := t.TempDir()
+	source := "// ignored\n\n" + strings.Repeat("x\n", 12_345)
+	writeTree(t, root, map[string]string{
+		"a.go":     source,
+		"b.go":     source,
+		"extra.py": "x\n",
+	})
+	t.Setenv("ALOC_SEPARATOR", "")
+	t.Setenv("ALOC_COMPACT", "false")
+	t.Setenv("ALOC_COMPACT_DIGITS", "5")
+	run := func(args ...string) string {
+		t.Helper()
+		flags := []string{"--no-config", "--dedup", "--lang", "Go"}
+		code, out, stderr := runCLI(t, root, append(flags, args...)...)
+		if code != 0 {
+			t.Fatalf("%v: exit %d, stderr: %s", args, code, stderr)
+		}
+		return out
+	}
+
+	for _, format := range []string{"table", "json", "yaml"} {
+		if out := run("-f", format); strings.Contains(strings.ToLower(out), "cost") {
+			t.Errorf("unexpected estimate without --cost:\n%s", out)
+		}
+	}
+
+	// scc 4.1.0 defaults for 12,345 code lines, after filtering and dedup.
+	const want = `Estimated Cost to Develop (organic) $378,187
+Estimated Schedule Effort (organic) 9.50 months
+Estimated People Required (organic) 3.53
+`
+	if out := run("--cost", "--by-file"); strings.Count(out, want) != 1 {
+		t.Errorf("expected one estimate after totals:\n%s", out)
+	}
+	if out := run("--cost", "--separator", " "); !strings.Contains(out, "$378 187") {
+		t.Errorf("missing grouped cost:\n%s", out)
+	}
+	if out := run("--cost", "--compact"); !strings.Contains(out, "$378.2K") {
+		t.Errorf("missing compact cost:\n%s", out)
+	}
+
+	c := decode(t, run("--cost", "--compact", "-f", "json")).Cost
+	if c == nil || c.Model != "organic" ||
+		math.Abs(c.USD-378187.58919406816) > 1e-8 ||
+		math.Abs(c.ScheduleMonths-9.504411412776093) > 1e-12 ||
+		math.Abs(c.People-3.5346927047698125) > 1e-12 {
+		t.Errorf("expected unrounded scc estimates, got %+v", c)
+	}
+}
+
+func TestCostNoCode(t *testing.T) {
+	root := t.TempDir()
+	writeTree(t, root, map[string]string{"comments.go": "// only comments\n\n"})
+	code, out, stderr := runCLI(t, root, "--no-config", "--cost", "-f", "json")
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, stderr)
+	}
+	if c := decode(t, out).Cost; c == nil || *c != (report.CostEstimate{Model: "organic"}) {
+		t.Errorf("expected zero estimates, got %+v", c)
 	}
 }
 

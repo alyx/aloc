@@ -52,6 +52,7 @@ aloc [flags] [path ...]        # default path: .
 | `--ext go,py` | count only these extensions |
 | `-l, --lang Go,Python` | count only these languages |
 | `--by-file` | per-file detail |
+| `--cost` | estimate development cost, schedule, and team size with organic COCOMO |
 | `--no-smart` | disable smart ecosystem exclusion |
 | `--no-detect node,rust` | disable individual detectors |
 | `--no-gitignore` | don't respect `.gitignore` files |
@@ -199,6 +200,31 @@ crosses languages, and empty files collapse to one. The surviving copy is
 always the lexicographically first path, keeping output deterministic;
 `-vv` traces each casualty as `skip b.go (duplicate of a.go)`.
 
+## Development estimates
+
+`aloc --cost` adds one estimate below the totals. For 12,345 lines of code,
+the table ends with
+
+```text
+Estimated Cost to Develop (organic) $378,187
+Estimated Schedule Effort (organic) 9.50 months
+Estimated People Required (organic) 3.53
+----------------------------------------------------------------------
+```
+
+The estimate uses the final **Code** total across all paths, after filters,
+exclusions, and any deduplication. Use `--lang` or `--ext` to narrow the
+scope. Blanks and comment-only lines contribute nothing.
+
+aloc uses [SCC 4.1.0's organic COCOMO model](https://github.com/boyter/scc/blob/v4.1.0/processor/cocomo.go)
+with an annual wage of $56,286, an overhead multiplier of 2.4, and an effort
+adjustment factor of 1. Schedule is elapsed time in months. People is the
+average full-time team size over that period. Treat these figures as rough
+estimates based on code size alone.
+
+The table drops fractional dollars and groups dollars with commas by default.
+`--separator` and `--compact` also apply to the dollar amount.
+
 ## Number presentation
 
 Table output can group exact numbers with any separator or abbreviate larger
@@ -287,6 +313,10 @@ descending (name as tiebreak), files by path, so output is deterministic:
   "excluded": [{"path": "web/node_modules", "detector": "node"}]
 }
 ```
+
+With `--cost`, a top-level `cost` object includes `model` and the unrounded
+numeric values `usd`, `schedule_months`, and `people`. All three values are
+zero when the code total is zero. Without the flag, the object is omitted.
 
 With `--by-file`, each language gains a `files_detail` array. A new format is
 one `func(io.Writer, *report.Report) error` entry in the `formatters` map in

@@ -91,6 +91,18 @@ func writeYAML(w io.Writer, r *report.Report) error {
 			}
 		}
 	}
+	if r.Cost != nil {
+		enc := yaml.NewEncoder(bw)
+		enc.SetIndent(2)
+		if err := enc.Encode(struct {
+			Cost *report.CostEstimate `yaml:"cost"`
+		}{r.Cost}); err != nil {
+			return err
+		}
+		if err := enc.Close(); err != nil {
+			return err
+		}
+	}
 	return bw.Flush()
 }
 

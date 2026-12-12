@@ -4,6 +4,7 @@ package report
 
 import (
 	"cmp"
+	"math"
 	"slices"
 
 	"github.com/alyx/aloc/internal/counter"
@@ -38,6 +39,31 @@ type Report struct {
 	Languages     []LanguageStats `json:"languages" yaml:"languages"`
 	Totals        counter.Stats   `json:"totals" yaml:"totals"`
 	Excluded      []Excluded      `json:"excluded" yaml:"excluded"`
+	Cost          *CostEstimate   `json:"cost,omitempty" yaml:"cost,omitempty"`
+}
+
+// CostEstimate describes development of the entire counted codebase.
+type CostEstimate struct {
+	Model          string  `json:"model" yaml:"model"`
+	USD            float64 `json:"usd" yaml:"usd"`
+	ScheduleMonths float64 `json:"schedule_months" yaml:"schedule_months"`
+	People         float64 `json:"people" yaml:"people"`
+}
+
+// EstimateCost applies Basic COCOMO once to the final code total, using
+// scc's organic model and nominal effort adjustment factor (1.0).
+func (r *Report) EstimateCost() {
+	const annualWage = 56_286
+	const overhead = 2.4
+
+	r.Cost = &CostEstimate{Model: "organic"}
+	if r.Totals.Code == 0 {
+		return // No effort or schedule, so avoid 0/0 for team size.
+	}
+	personMonths := 2.4 * math.Pow(float64(r.Totals.Code)/1000, 1.05)
+	r.Cost.USD = personMonths * annualWage / 12 * overhead
+	r.Cost.ScheduleMonths = 2.5 * math.Pow(personMonths, 0.38)
+	r.Cost.People = personMonths / r.Cost.ScheduleMonths
 }
 
 // Builder accumulates results; it is not goroutine-safe — the walker funnels

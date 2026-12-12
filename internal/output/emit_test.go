@@ -117,6 +117,8 @@ func adversarialReports() map[string]*report.Report {
 		all.AddExcluded(s, fmt.Sprintf("det-%d", i))
 	}
 	reps["nasty-all"] = all.Build()
+	reps["cost"] = sample(true)
+	reps["cost"].EstimateCost()
 	return reps
 }
 
@@ -222,6 +224,7 @@ func TestRoundTrip(t *testing.T) {
 	b.AddExcluded("node_modules", "node")
 	b.AddExcluded("2001-12-14", "looks-like-a-date")
 	src := b.Build()
+	src.EstimateCost()
 
 	var jbuf bytes.Buffer
 	if err := writeJSON(&jbuf, src); err != nil {

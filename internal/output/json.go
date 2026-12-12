@@ -90,6 +90,14 @@ func writeJSON(w io.Writer, r *report.Report) error {
 		}
 		bw.WriteString("\n  ]")
 	}
+	if r.Cost != nil {
+		cost, err := json.MarshalIndent(r.Cost, "  ", "  ")
+		if err != nil {
+			return err
+		}
+		bw.WriteString(",\n  \"cost\": ")
+		bw.Write(cost)
+	}
 	bw.WriteString("\n}\n")
 	return bw.Flush()
 }

@@ -63,6 +63,7 @@ func Main(args []string, stdout, stderr io.Writer) int {
 		exts          = fs.String("ext", "", "count only these comma-separated extensions")
 		langs         = fs.String("lang", "", "count only these comma-separated languages")
 		byFile        = fs.Bool("by-file", false, "include per-file counts")
+		cost          = fs.Bool("cost", false, "estimate development cost, schedule, and team size using organic COCOMO")
 		noSmart       = fs.Bool("no-smart", false, "disable smart ecosystem exclusion")
 		noDetect      = fs.String("no-detect", "", "disable comma-separated detectors")
 		noGitign      = fs.Bool("no-gitignore", false, "do not respect .gitignore files")
@@ -282,6 +283,10 @@ func Main(args []string, stdout, stderr io.Writer) int {
 	})
 	if err != nil {
 		return fail(err)
+	}
+
+	if *cost {
+		rep.EstimateCost()
 	}
 
 	// At -vv every smart exclusion was already traced in walk order; the

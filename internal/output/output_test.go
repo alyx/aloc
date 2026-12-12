@@ -152,12 +152,13 @@ func TestNumberFormatting(t *testing.T) {
 	tests := []struct {
 		name string
 		opts Options
-		in   int
+		in   int64
 		want string
 	}{
 		{"disabled", Options{}, 30_123_394, "30123394"},
 		{"space separator", Options{Separator: " "}, 30_123_394, "30 123 394"},
 		{"comma separator", Options{Separator: ","}, 30_123_394, "30,123,394"},
+		{"large cost", Options{Separator: ","}, 4_500_000_000, "4,500,000,000"},
 		{"unicode separator", Options{Separator: "\u2009"}, 30_123_394, "30\u2009123\u2009394"},
 		{"compact default threshold", Options{Compact: true}, 30_123_394, "30.1M"},
 		{"compact exact below threshold", Options{Separator: " ", Compact: true}, 9_999, "9 999"},
@@ -167,7 +168,7 @@ func TestNumberFormatting(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := numberFormatter(tt.opts)(tt.in); got != tt.want {
+			if got := formatInteger(tt.in, tt.opts); got != tt.want {
 				t.Errorf("format(%d) = %q, want %q", tt.in, got, tt.want)
 			}
 		})

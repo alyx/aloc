@@ -7,6 +7,8 @@ Versioning.
 
 ### Added
 
+- Added `--cost` for SCC-style organic COCOMO estimates of development
+  cost, schedule, and team size in table, JSON, and YAML reports.
 - Added configurable digit grouping and compact table numbers through
   `--separator`, `--compact`, and `--compact-digits`, with matching config
   fields and `ALOC_SEPARATOR`, `ALOC_COMPACT`, and `ALOC_COMPACT_DIGITS`
